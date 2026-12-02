@@ -1,116 +1,133 @@
 import random
-from collections import Counter
+
+# ================================
+# Poker Simulator
+# ================================
+
+# --- Deck aufbauen ---
+suits = ['♠', '♥', '♦', '♣']
+ranks = ('2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A')
+
+deck = [rank + suit for suit in suits for rank in ranks]
 
 
-# Kartendeck erstellen
-SUITS: list[str] = ["Hearts", "Diamonds", "Spades", "Clubs"]
-VALUES: list[int] = list(range(2, 15))
+# --- Kombinationen als Dictionary ---
+hand_names = {
+    0: "High Card",
+    1: "One Pair",
+    2: "Two Pair",
+    3: "Three of a Kind",
+    4: "Straight",
+    5: "Flush",
+    6: "Full House",
+    7: "Four of a Kind",
+    8: "Straight Flush"
+}
 
-CARDS: list[tuple[int, str]] = [
-    (value, suit)
-    for suit in SUITS
-    for value in VALUES
-]
-
-COMBINATIONS: list[str] = [
-    "Royal Flush",
-    "Straight Flush",
-    "Four of a Kind",
-    "Full House",
-    "Flush",
-    "Straight",
-    "Three of a Kind",
-    "Two Pair",
-    "One Pair",
-    "High Card",
-]
+# --- Theoretische Wahrscheinlichkeiten ---
+theoretical_probs = {
+    "High Card": 50.1177,
+    "One Pair": 42.2569,
+    "Two Pair": 4.7539,
+    "Three of a Kind": 2.1128,
+    "Straight": 0.3925,
+    "Flush": 0.1965,
+    "Full House": 0.1441,
+    "Four of a Kind": 0.0240,
+    "Straight Flush": 0.00139
+}
 
 
-def combination(hand: list[tuple[int, str]]) -> str:
-    """Determines the poker combination of a five-card hand."""
+# --- Eine Hand ziehen ---
+def draw_hand():
+    return random.sample(deck, 5)
 
-    hand_values: list[int] = [card[0] for card in hand]
-    hand_suits: list[str] = [card[1] for card in hand]
 
-    counts: list[int] = sorted(
-        Counter(hand_values).values(),
-        reverse=True
-    )
+# --- Zähle wie oft jeder Wert vorkommt ---
+def count_ranks(hand):
+    counts = {}
+    for card in hand:
+        rank = card[:-1]
+        counts[rank] = counts[rank] + 1 if rank in counts else 1
+    return counts
 
-    same_suit: bool = len(set(hand_suits)) == 1
-    sorted_values: list[int] = sorted(set(hand_values))
 
-    # Check for special combinations
-    royal_flush: bool = (
-        same_suit
-        and sorted_values == [10, 11, 12, 13, 14]
-    )
+# --- Kombination erkennen ---
+def evaluate_hand(hand):
+    rank_counts = count_ranks(hand)
+    values = list(rank_counts.values())
 
-    straight: bool = (
-        len(sorted_values) == 5
-        and (
-            sorted_values[-1] - sorted_values[0] == 4
-            or sorted_values == [2, 3, 4, 5, 14]
-        )
-    )
+    suits_in_hand = []
+    for card in hand:
+        suits_in_hand.append(card[-1])
+    is_flush = len(set(suits_in_hand)) == 1
 
-    if royal_flush:
-        return "Royal Flush"
-    elif same_suit and straight:
-        return "Straight Flush"
-    elif counts == [4, 1]:
-        return "Four of a Kind"
-    elif counts == [3, 2]:
-        return "Full House"
-    elif same_suit:
-        return "Flush"
-    elif straight:
-        return "Straight"
-    elif counts == [3, 1, 1]:
-        return "Three of a Kind"
-    elif counts == [2, 2, 1]:
-        return "Two Pair"
-    elif counts == [2, 1, 1, 1]:
-        return "One Pair"
+    rank_values = []
+    for card in hand:
+        rank = card[:-1]
+        rank_values.append(ranks.index(rank))
+    rank_values.sort()
+
+    is_straight = True
+    for i in range(1, len(rank_values)):
+        if rank_values[i] - rank_values[i-1] != 1:
+            is_straight = False
+            break
+
+    if is_straight and is_flush:
+        return hand_names[8]
+    elif 4 in values:
+        return hand_names[7]
+    elif 3 in values and 2 in values:
+        return hand_names[6]
+    elif is_flush:
+        return hand_names[5]
+    elif is_straight:
+        return hand_names[4]
+    elif 3 in values:
+        return hand_names[3]
+    elif values.count(2) == 2:
+        return hand_names[2]
+    elif 2 in values:
+        return hand_names[1]
     else:
-        return "High Card"
+        return hand_names[0]
 
 
-def simulate_games(number_of_games: int) -> Counter[str]:
-    """Simulates poker games and counts each combination."""
-
-    results: Counter[str] = Counter()
-
-    for _ in range(number_of_games):
-        hand: list[tuple[int, str]] = random.sample(CARDS, 5)
-        result: str = combination(hand)
-        results[result] += 1
-
+# --- Simulation ---
+def simulate(games):
+    results = {}
+    for i in range(games):
+        hand = draw_hand()
+        combo = evaluate_hand(hand)
+        results[combo] = results[combo] + 1 if combo in results else 1
     return results
 
 
-def print_results(
-    results: Counter[str],
-    number_of_games: int
-) -> None:
-    """Prints the number and percentage of each combination."""
+# --- Ausgabe mit Vergleich ---
+def print_results(results, total):
+    print("Poker Simulation über", total, "Spiele")
+    print("------------------------------------------------------------")
+    print("Kombination | Sim (%) | Theorie (%) | Differenz (%)")
+    print("------------------------------------------------------------")
 
-    for name in COMBINATIONS:
-        count: int = results[name]
-        percentage: float = count / number_of_games * 100
+    for combo in results:
+        simulated = (results[combo] / total) * 100
+        theoretical = theoretical_probs[combo]
+        difference = simulated - theoretical
 
-        print(
-            f"{name}: {count} times - "
-            f"{percentage:.4f} %"
-        )
+        print(combo, "|",
+              round(simulated, 4), "% |",
+              theoretical, "% |",
+              round(difference, 4), "%")
 
-
-def main() -> None:
-    number_of_games: int = 100_000
-
-    results: Counter[str] = simulate_games(number_of_games)
-    print_results(results, number_of_games)
+    print("------------------------------------------------------------")
 
 
-if __name__ == "__main__":
-    main()
+def main():
+    games = 100000
+    results = simulate(games)
+    print_results(results, games)
+
+
+main()
